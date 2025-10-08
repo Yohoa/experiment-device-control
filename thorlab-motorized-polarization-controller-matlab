@@ -1,4 +1,4 @@
-% --- Consolidated Script for Thorlabs Motorized Polarization Controller (Corrected) ---
+% --- Consolidated Script for Thorlabs Motorized Polarization Controller, Test on MPC320 (three-paddle) ---
 
 function controlPolarizer()
     % --- 1. Initialization and Configuration ---
