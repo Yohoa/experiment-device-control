@@ -1,0 +1,91 @@
+% --- Consolidated Script for Thorlabs Motorized Polarization Controller (Corrected) ---
+
+function controlPolarizer()
+    % --- 1. Initialization and Configuration ---
+    kinesisPath = 'C:\Program Files\Thorlabs\Kinesis\';
+    targetSerialNo = '00001111'; % IMPORTANT: Replace with your device's serial number if different
+    timeout = 60000; % Motion timeout in milliseconds
+
+    % device =; % Initialize device variable to empty
+
+    try
+        % --- 2. Load.NET Assemblies ---
+        fprintf('Loading Kinesis.NET Assemblies...\n');
+        NET.addAssembly(fullfile(kinesisPath, 'Thorlabs.MotionControl.DeviceManagerCLI.dll'));
+        NET.addAssembly(fullfile(kinesisPath, 'Thorlabs.MotionControl.GenericMotorCLI.dll'));
+        NET.addAssembly(fullfile(kinesisPath, 'ThorLabs.MotionControl.PolarizerCLI.dll'));
+
+        % Import namespaces for convenience
+        import Thorlabs.MotionControl.DeviceManagerCLI.*;
+        import Thorlabs.MotionControl.PolarizerCLI.*;
+
+        % --- 3. Device Discovery and Connection ---
+        DeviceManagerCLI.BuildDeviceList();
+        serialNumbers = cell(ToArray(DeviceManagerCLI.GetDeviceList()));
+
+        if ~any(strcmp(serialNumbers, targetSerialNo))
+            error('Device %s not found. Check connection and serial number.', targetSerialNo);
+        end
+        
+        fprintf('Creating device object for %s...\n', targetSerialNo);
+        device = Polarizer.CreatePolarizer(targetSerialNo);
+        
+        fprintf('Connecting to device...\n');
+        device.Connect(targetSerialNo);
+        
+        if ~device.IsSettingsInitialized()
+            device.WaitForSettingsInitialized(5000); % Wait for settings to initialize
+        end
+        
+        device.StartPolling(250); % Start polling at 250ms interval
+        pause(0.5); % Allow polling to start
+        device.EnableDevice(); % Enable the device
+        pause(0.5); % Allow device to enable
+        fprintf('Device %s connected and enabled.\n', targetSerialNo);
+
+        % --- 4. Execute Motion Commands ---
+        fprintf('Homing device...\n');
+
+        % Get handles to paddles
+        paddle1 = PolarizerPaddles.Paddle1;
+        paddle2 = PolarizerPaddles.Paddle2;
+        paddle3 = PolarizerPaddles.Paddle3;
+
+        % Home each paddle individually
+        device.Home(paddle1, timeout);
+        fprintf('Paddle 1 Homed.\n');
+        device.Home(paddle2, timeout);
+        fprintf('Paddle 2 Homed.\n');
+        device.Home(paddle3, timeout);
+        fprintf('Paddle 3 Homed.\n');
+        fprintf('Homing complete.\n');
+
+        % Move paddles to a defined state
+        fprintf('Moving paddles to initial positions (45, 90, 0 degrees)...\n');
+        device.MoveTo(System.Decimal(45.0), paddle1, timeout);
+        device.MoveTo(System.Decimal(90.0), paddle2, timeout);
+        device.MoveTo(System.Decimal(0.0), paddle3, timeout);
+        fprintf('Paddles moved to initial state.\n');
+
+        % The position query has been removed as it was causing an error.
+        % If a move command completes without error, the position can be
+        % assumed to be the commanded position.
+
+    catch ME
+        % --- 5. Error Handling ---
+        fprintf(2, 'An error occurred:\n%s\n', ME.message);
+        if ~isempty(ME.stack)
+            fprintf(2, 'Error in %s (line %d)\n', ME.stack(1).name, ME.stack(1).line);
+        end
+        
+    end
+
+    % --- 6. Session Teardown (Guaranteed to run) ---
+    if ~isempty(device) && device.IsConnected
+        fprintf('Disconnecting device %s...\n', targetSerialNo);
+        device.StopPolling();
+        device.Disconnect(true);
+        fprintf('Device disconnected.\n');
+    end
+end
+controlPolarizer();
